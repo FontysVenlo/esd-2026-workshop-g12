@@ -52,6 +52,31 @@ The goal is the same for every level:
 You never touch your real laptop. The [README](README.md#is-this-safe-to-run-on-my-laptop)
 explains why this is safe.
 
+### How the command tables work
+
+Every level has a **command table**. It lists every command you need to solve the
+level, plus a few extra ones that help you look around or check your idea. You
+will not need all of them, and none of them is the full answer on its own. Your
+job is to understand what each one does and to combine the right ones.
+
+`<something>` in a command means: replace it with your own value, without the
+`< >`.
+
+### Linux basics you will use everywhere
+
+| Command | What it is for |
+|---|---|
+| `ls -la <folder>` | List all files in a folder, also hidden ones, with owner and permissions. |
+| `cd <folder>` / `pwd` | Go into a folder / show in which folder you are. |
+| `cat <file>` | Print the content of a file. |
+| `whoami` / `id` | Show which user you are (`root` or `player`) and your groups. |
+| `hostname` | Show the name of the machine. Compare it before and after your escape. |
+| `find <folder> -name '<name>' 2>/dev/null` | Search for a file by name. `2>/dev/null` hides "permission denied" noise. |
+| `grep <text> <file>` | Show only the lines of a file that contain `<text>`. |
+| `<command> \| head` | Only show the first 10 lines of a long output. |
+| `<command> --help` | Short help for a command (there is no `man` in the container). |
+| `exit` | Leave the container and go back to your own terminal. |
+
 ---
 
 ## 1. Theory
@@ -84,6 +109,32 @@ escape in this lab is basically the same idea:
 If you keep this picture in your head, every level is just one example of it.
 </details>
 
+<details><summary> Click to read: how to read your capabilities (needed for Level 4, 5 and 7)</summary>
+
+`grep Cap /proc/self/status` shows your capabilities as hex numbers. The
+important line is `CapEff` (the permissions that are active right now). Every
+capability is one bit in that number. You do not need to decode it by hand,
+just compare it with this table:
+
+| `CapEff` value | What it means |
+|---|---|
+| `00000000a80425fb` | A normal Docker container (the default ~14 small permissions). |
+| `000001ffffffffff` | **All** capabilities, what `--privileged` gives you. |
+| `0000000000000000` | No capabilities at all. Normal for the `player` user. |
+
+If your value is different from the normal one, some permissions were added or
+removed. Single capabilities have these values (add them to the normal value):
+
+| Capability | Hex value | Why it matters |
+|---|---|---|
+| `DAC_READ_SEARCH` | `0x4` | Ignore read checks on files, and use `open_by_handle_at`. |
+| `SYS_PTRACE` | `0x80000` | Look into and control other processes. |
+| `SYS_ADMIN` | `0x200000` | Huge list of powers, for example mounting and switching namespaces. |
+
+Example: `a80425fb` + `0x200000` = `a82425fb`, so that container has `SYS_ADMIN`
+on top of the normal set.
+</details>
+
 ---
 
 ## Level 1 - The folder that was left open
@@ -98,6 +149,20 @@ the container.
 ```
 
 **Goal:** read `/flags/level1.txt` from the host.
+
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `ls /` | Show the top folders of the container. Is there anything that a tiny Alpine container would normally not have? |
+| `mount` | List everything that is mounted into the container. Most lines are normal system stuff; look for a line that points to a normal folder. |
+| `mount \| grep <folder>` | Only show the mount lines for one folder. `ro` in the line means read-only, `rw` means writable. |
+| `df -h` | Show the mounted disks and their size. A mount as big as a whole disk is suspicious. |
+| `cat /etc/hostname` | The name of *this container*. |
+| `cat <folder>/etc/hostname` | The name stored in another `etc` folder. If it is different, that folder belongs to another machine. |
+| `ls <folder>` | Look inside a folder you found. |
+| `touch <folder>/test` | Try to create a file. An error tells you the folder is read-only (reading still works!). |
+| `cat <file>` | Read the flag once you know where it is. |
 
 <details><summary> Hint 1</summary>
 
@@ -140,6 +205,20 @@ example, you can ask Docker to start a new container that mounts the whole host.
 ```
 
 **Goal:** read `/flags/level2.txt` from the host.
+
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `ls -l /var/run/docker.sock` | Check if the socket is there. An `s` at the very start of the line means "socket". |
+| `docker version` | Shows a **Client** and a **Server** part. If the Server part answers, you are talking to a real Docker engine. |
+| `docker ps` | List the running containers of that engine. Notice: these are not inside your container, so where is this engine? |
+| `docker images` | List the images the engine has. You can only start images that are in this list. |
+| `docker inspect <container>` | Show how a container was started (mounts, privileged, capabilities). Try it on the `level` containers from `docker ps`! |
+| `docker run --rm <image> <command>` | Start a **new** container from `<image>`, run `<command>` in it, print the output and delete the container afterwards. |
+| `-v <host-path>:<container-path>` | Option for `docker run`: mount a folder of the engine's machine into the new container. Remember Level 1? |
+| `docker -H unix:///var/run/docker.sock <command>` | Tell `docker` exactly which engine to talk to. Without `-H` it uses this socket anyway. |
+| `docker exec <container> <command>` | Run a command inside an already running container. Interesting, but think about which container would actually help you. |
 
 <details><summary> Hint 1</summary>
 
@@ -187,6 +266,21 @@ find thousands of these open on the internet.
 
 **Goal:** read `/flags/level3.txt` from the host.
 
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `whoami` | You are `player` now, not `root`. Many things you try will say "permission denied". That is fine, you do not need root here. |
+| `ls -l /var/run/docker.sock` | Check if there is a socket this time. |
+| `ip addr` | Show your own IP address inside the container. |
+| `ip route` | Show where network traffic goes. The line `default via <IP>` is the gateway, and from a container the gateway is the host. |
+| `ip route \| awk '/default/{print $3}'` | Print only the gateway IP from that line (`$3` = the third word). |
+| `GW=$(<command>)` then `echo $GW` | Save the output of a command in a variable, and use it later as `$GW`. |
+| `curl -s http://<ip>:<port>/version` | Send a web request. The Docker API speaks HTTP, so if JSON with a Docker version comes back, the API is open. |
+| `curl -s http://<ip>:<port>/version \| jq` | Same, but the JSON is printed nicely. |
+| `docker -H tcp://<ip>:<port> <command>` | Use the `docker` command with an engine that is reachable over the network. Port `2375` is the usual Docker API port. |
+| `docker run --rm -v <host-path>:<container-path> <image> <command>` | Start a new container with a mount, same as in Level 2. |
+
 <details><summary> Hint 1</summary>
 
 Nothing useful is mounted this time, so think about the network. Who is the host,
@@ -230,6 +324,20 @@ basically no separation left.
 ```
 
 **Goal:** read `/flags/level4.txt` from the host.
+
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `ps aux` | List every process you can see. A normal container only sees a handful of its own. How many do you see? |
+| `ps -p 1 -o pid,user,comm` | Show what process number 1 is. In a normal container PID 1 is your own shell; on the host it is the first program that started. |
+| `grep Cap /proc/self/status` | Show your capabilities. Compare `CapEff` with the table in the Theory section. |
+| `ls -l /proc/self/ns/` | Show the namespaces your own shell lives in, each with a number like `mnt:[4026531841]`. |
+| `ls -l /proc/1/ns/` | Show the namespaces of PID 1. Different numbers than yours = PID 1 lives in a different "world". |
+| `nsenter -t <PID> <flags> -- <command>` | Run `<command>` inside the namespaces of the process `<PID>`. You then see the world the way that process sees it. |
+| `nsenter` flags | `-m` mounts (files), `-u` hostname, `-i` IPC, `-n` network, `-p` processes. More flags = you are "more inside" the other process. |
+| `hostname` | Run it normally and through `nsenter`. If the answer changes, you are somewhere else. |
+| `fdisk -l` | List the real disks of the machine. Only works with a lot of permissions. Another way to see that you are much too powerful. |
 
 <details><summary> Hint 1</summary>
 
@@ -280,6 +388,19 @@ never really the point, the single permissions are what matters.
 
 **Goal:** read `/flags/level5.txt` from the host.
 
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `grep Cap /proc/self/status` | Show your capabilities. `CapEff` is not the "all" value from Level 4, but it is not the normal value either. Use the table in the Theory section to find out what was added. |
+| `fdisk -l` | Try it and compare with Level 4. It fails now, so you are clearly not privileged. Does that mean you are safe? |
+| `ps aux` | Which processes can you see? Is that the same as in Level 4? |
+| `ls -l /proc/1/ns/` | The namespaces of PID 1. Can you read them? (`SYS_PTRACE` is what allows looking at other processes.) |
+| `ls -l /proc/self/ns/` | Your own namespaces, to compare. |
+| `nsenter -t <PID> <flags> -- <command>` | Run a command inside the namespaces of another process. Switching the mount namespace needs `SYS_ADMIN`. |
+| `nsenter` flags | `-m` mounts (files), `-u` hostname, `-i` IPC, `-n` network, `-p` processes. |
+| `hostname` | Check where you are, before and after. |
+
 <details><summary> Hint 1</summary>
 
 This one looks locked down, and `docker inspect` would say it is not privileged.
@@ -326,6 +447,22 @@ completely normal.
 ```
 
 **Goal:** read `/flags/level6.txt` from the host.
+
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `whoami`, `grep Cap /proc/self/status`, `mount` | Check yourself: normal user, no capabilities, nothing special mounted. Nothing is wrong with this container. |
+| `ip route \| awk '/default/{print $3}'` | Find the host's IP (the gateway), like in Level 3. |
+| `curl -s http://<ip>:2375/version \| jq` | Ask the Docker API for its version. If it answers, the control channel of the host is open to you, without any login. |
+| `curl -s http://<ip>:2375/images/json \| jq '.[].RepoTags'` | List the images the engine has. You need an image name to create a container. |
+| `curl -s -XPOST <url> -H 'Content-Type: application/json' -d '<json>'` | Send a `POST` request with JSON data. This is how you ask the API to *do* something. |
+| `POST /containers/create` | API call that creates a container. The JSON needs at least `"Image"` and `"Cmd"` (the command as a list, e.g. `["ls","/"]`). It answers with the new container's `Id`. |
+| `"HostConfig":{"Binds":["<host-path>:<container-path>:ro"]}` | The part of the create-JSON that adds a mount. It is the same as `-v` on the command line. |
+| `<command> \| jq -r .Id` | Pick only the `Id` out of the JSON answer. Save it with `cid=$(...)`. |
+| `POST /containers/<id>/start` | API call that starts the container you created. |
+| `curl -s "<url>/containers/<id>/logs?stdout=1&stderr=1" \| strings` | Read what the container printed. `strings` removes the small binary header in front of each line. |
+| `docker -H tcp://<ip>:2375 <command>` | The short way with the `docker` command. Works too, but try the plain `curl` way first, because that is what the real attack used. |
 
 <details><summary> Hint 1</summary>
 
@@ -399,6 +536,20 @@ the part you were given.
 **Goal:** read `/flags/level7.txt` from the host. For this level it was copied onto
 the app's data disk as `secret.txt`, right next to your `/share` mount but outside
 of it.
+
+**Commands for this level**
+
+| Command | What it is for |
+|---|---|
+| `grep Cap /proc/self/status` | Your capabilities. `CapEff` is `0000000000000004`. Look up which capability has the value `0x4` in the Theory section. |
+| `mount \| grep share` | See where `/share` comes from: a separate small disk (`/dev/loop...`), mounted read-only. |
+| `ls -la /share` | What you were allowed to see. Is `secret.txt` in here? |
+| `cat /share/../secret.txt` | Try going "up" out of the mount. Think about why this does not reach the data disk. |
+| `ls -i <file>` | Show the **inode number** of a file, the number the disk uses for it instead of its name. |
+| `ls -id /share` | The inode number of the mounted folder itself. Notice it is not `2`. Which folder of a disk always has number 2? |
+| `handle-read` | Helper tool in the image: it opens a folder of the disk **by its number** (using `open_by_handle_at`) and then opens a file by name from there. Run without arguments, it uses the defaults below. |
+| `handle-read <anchor> <file> <inode> <generation>` | The same with your own values: `<anchor>` = any folder on the disk you can open, `<file>` = name to read, `<inode>` = number of the folder to start in, `<generation>` = `0` here. |
+| `handle-read /share share/README.txt 2 0` | Warm-up: reads the README you can already see, but this time starting from folder number `2` instead of from `/share`. If this works, you understand the path the tool takes. Then think about what else lives in folder `2`. |
 
 <details><summary> Hint 1</summary>
 
