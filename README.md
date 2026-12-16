@@ -9,13 +9,12 @@
 A safe lab you start with one script, a guide with exercises, an answer key,
 and the research behind it.
 
-| I want to… | Go to |
-|---|---|
-| Just start hacking | [Quick start](#quick-start) |
+| I want to…                           | Go to                                     |
+| ------------------------------------- | ----------------------------------------- |
+| Just start hacking                    | [Quick start](#quick-start)                |
 | Learn the theory and do the exercises | [`WORKSHOP_GUIDE.md`](WORKSHOP_GUIDE.md) |
-| See the full solutions | [`docs/SOLUTIONS.md`](docs/SOLUTIONS.md) |
-| Run the workshop (presentation script + plan) | [`slides/OUTLINE.md`](slides/OUTLINE.md) |
-| Understand the research | [Background](#background-lg1) below |
+| See the full solutions                | [`docs/SOLUTIONS.md`](docs/SOLUTIONS.md) |
+| Understand the research               | [Background](#background-lg1) below        |
 
 ---
 
@@ -24,15 +23,13 @@ and the research behind it.
 **You need:** Docker and the Docker Compose plugin.
 Everything the lab needs comes as Docker images.
 
-- **Windows:** Docker Desktop (with the WSL2 backend, which is the default). Use
+- **Windows:** Docker Desktop (with the WSL2 backend). Use
   the **`lab.ps1`** launcher from a normal PowerShell window.
 - **macOS:** Docker Desktop. Use **`./lab.sh`** from the Terminal.
 - **Linux:** Docker Engine and the Compose plugin. Use **`./lab.sh`**.
 
-> The lab runs the same on all three. Docker Desktop gives you a Linux VM, and the
-> whole lab (and every escape) happens inside that VM.
-
 **Linux / macOS:**
+
 ```bash
 git clone https://github.com/FontysVenlo/esd-2026-workshop-g12
 cd esd-2026-workshop-g12
@@ -46,6 +43,7 @@ cd esd-2026-workshop-g12
 ```
 
 **Windows (PowerShell):**
+
 ```powershell
 git clone https://github.com/FontysVenlo/esd-2026-workshop-g12
 cd esd-2026-workshop-g12
@@ -57,6 +55,7 @@ cd esd-2026-workshop-g12
 .\lab.ps1 submit 1 'ESD26{...}'
 .\lab.ps1 down        # stop and wipe everything when you are done
 ```
+
 > First time only, if PowerShell blocks the script:
 > `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
 
@@ -99,15 +98,15 @@ Every level runs the exact same, boring Alpine image. The only thing that change
 is *how* the container is started. That is the whole lesson: a container is only
 as separated as the options you start it with.
 
-| # | Setup mistake | Where you see this in the real world |
-|---|---|---|
-| 1 | `-v /:/mnt/host` - whole host mounted in | Mounting host folders "for convenience" |
-| 2 | `-v /var/run/docker.sock` - Docker socket exposed | CI runners, "docker-in-docker" tricks |
-| 3 | Docker engine API on TCP `:2375`, no login | Thousands are open on the public internet |
-| 4 | `--privileged --pid=host` | "Just make it work" privileged containers |
-| 5 | `--cap-add=SYS_ADMIN,SYS_PTRACE --pid=host` (no `--privileged`!) | Too many permissions |
-| 6 | Engine API reachable from a **normal** container | **CVE-2025-9074** (Docker Desktop, 2025) |
-| 7 | `--cap-drop=ALL --cap-add=DAC_READ_SEARCH` + one mount | One "small" permission = read the whole disk |
+| # | Setup mistake                                                        | Where you see this in the real world           |
+| - | -------------------------------------------------------------------- | ---------------------------------------------- |
+| 1 | `-v /:/mnt/host` - whole host mounted in                           | Mounting host folders "for convenience"        |
+| 2 | `-v /var/run/docker.sock` - Docker socket exposed                  | CI runners, "docker-in-docker" tricks          |
+| 3 | Docker engine API on TCP `:2375`, no login                         | Thousands are open on the public internet      |
+| 4 | `--privileged --pid=host`                                          | "Just make it work" privileged containers      |
+| 5 | `--cap-add=SYS_ADMIN,SYS_PTRACE --pid=host` (no `--privileged`!) | Too many permissions                           |
+| 6 | Engine API reachable from a **normal** container               | **CVE-2025-9074** (Docker Desktop, 2025) |
+| 7 | `--cap-drop=ALL --cap-add=DAC_READ_SEARCH` + one mount             | One "small" permission = read the whole disk   |
 
 Levels 1 to 5 are the classic setup mistakes. Levels 6 and 7 come from recent
 CVEs. The most dangerous ones that sit in the runtime itself (the November 2025
@@ -151,13 +150,13 @@ boundary. Knowing the escapes helps you:
 
 ### Related technologies (pros and cons)
 
-| Approach | What it is | Pros | Cons |
-|---|---|---|---|
-| **Docker (default runc)** | Namespaces + cgroups + caps + seccomp | Fast, everywhere, almost native speed | Shares host kernel; a wrong setting means escape |
-| **Rootless Docker / Podman** | No root daemon, runs as normal user via user namespaces | No root daemon; an escape lands as a normal user | Some features limited; not perfect |
-| **gVisor (runsc)** | A kernel in user space that catches the system calls | Much smaller attack surface | Slower; some system calls not supported |
-| **Kata Containers / Firecracker** | Each container in a small lightweight VM | Real VM-level separation | Heavier; needs virtualization |
-| **seccomp / AppArmor / SELinux hardening** | Tighten the default runc sandbox | Cheap, extra layer | Easy to turn off ("it broke my app") |
+| Approach                                         | What it is                                              | Pros                                             | Cons                                             |
+| ------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------ |
+| **Docker (default runc)**                  | Namespaces + cgroups + caps + seccomp                   | Fast, everywhere, almost native speed            | Shares host kernel; a wrong setting means escape |
+| **Rootless Docker / Podman**               | No root daemon, runs as normal user via user namespaces | No root daemon; an escape lands as a normal user | Some features limited; not perfect               |
+| **gVisor (runsc)**                         | A kernel in user space that catches the system calls    | Much smaller attack surface                      | Slower; some system calls not supported          |
+| **Kata Containers / Firecracker**          | Each container in a small lightweight VM                | Real VM-level separation                         | Heavier; needs virtualization                    |
+| **seccomp / AppArmor / SELinux hardening** | Tighten the default runc sandbox                        | Cheap, extra layer                               | Easy to turn off ("it broke my app")             |
 
 The takeaway for the workshop: stronger separation does exist (small VMs, gVisor,
 rootless), but most real incidents are just plain Docker started with the safety
@@ -172,12 +171,15 @@ about them, we do not run them, because to run them you would need a broken vers
 of the runtime on purpose, and installing a known broken `runc` on a laptop that
 people use for real is exactly the kind of thing this workshop warns against.
 (Level 6 is the one recent bug where we can rebuild the important part safely.)
+
 #### CVE-2026-126329 / CVE-2026-126330** - Docker Sandboxes (Nov 2026): local root
+
   privilege escalation through untrusted state/config directories (High, 7.3), and a
   removed auto-assigned host-port publication that can be silently restored (Low,
   2.4). Fixed in Docker Sandboxes 0.53.0.
 
 #### The runc breakout group - November 2025 (CVE-2025-31133, -52565, -52881)
+
 `runc` is the low-level program that actually starts containers under Docker and
 Kubernetes. In November 2025 three related escapes were found (each with a score
 of about 7.3, rated High). They share one idea: they trick `runc` during its own
@@ -200,6 +202,7 @@ root, and only build and run images you trust. Note that AppArmor/SELinux do not
 fully stop -52881.
 
 #### Leaky Vessels - January 2024 (CVE-2024-21626, the famous one)
+
 A leak of an internal file reference in `runc` 1.1.11 and older, connected to the
 `WORKDIR` instruction. `runc` accidentally left open a reference that pointed into
 the **host** filesystem. If you then set the working directory of a container to
@@ -211,18 +214,21 @@ simple way to think about it: one leaked file reference is like a tunnel through
 all the separation at once.
 
 #### Docker engine permission bypass - July 2024 (CVE-2024-41110)
+
 An old 2018 bug came back: an API request with `Content-Length: 0` could skip the
 authorization plugins, so a request that a plugin should have blocked was still
 sent to the engine and done. Score 9.9. It only affects setups that use such
 plugins, but for those it is a full bypass. **Fix:** engine 23.0.14 / 27.1.0.
 
 #### CVE-2025-9074 - the one we actually run (Level 6)
+
 Docker Desktop made the engine API reachable from every container without any
 login (score 9.3, August 2025). This is exactly what we rebuilt safely as
 [Level 6](WORKSHOP_GUIDE.md#level-6---the-platforms-own-back-door). **Fix:** Docker
 Desktop 4.44.3.
 
 #### The classic one for context - CVE-2019-5736
+
 The escape that made everybody take `runc` seriously. A bad container overwrote
 the host's copy of the `runc` program itself, so the next time someone did
 `docker exec` or attached, attacker code ran as root on the host. It was fixed six
@@ -293,16 +299,16 @@ seccomp, dropping permissions, user namespaces, gVisor/Kata) closes them.
 
 On Windows, use `.\lab.ps1` instead of `./lab.sh`, the commands are the same.
 
-| Command | What it does |
-|---|---|
-| `./lab.sh up` | Build and start the lab; generate fresh unique flags |
-| `./lab.sh levels` | List the 7 challenges |
-| `./lab.sh enter <n>` | (Re)create level `<n>` and drop into a shell |
-| `./lab.sh start <n>` | (Re)create level `<n>` without attaching |
-| `./lab.sh submit <n> <flag>` | Check a flag you found |
-| `./lab.sh reset <n>` | Rebuild level `<n>` from scratch |
-| `./lab.sh status` | Show what is running |
-| `./lab.sh down` | Stop and wipe the whole lab |
+| Command                        | What it does                                         |
+| ------------------------------ | ---------------------------------------------------- |
+| `./lab.sh up`                | Build and start the lab; generate fresh unique flags |
+| `./lab.sh levels`            | List the 7 challenges                                |
+| `./lab.sh enter <n>`         | (Re)create level `<n>` and drop into a shell       |
+| `./lab.sh start <n>`         | (Re)create level `<n>` without attaching           |
+| `./lab.sh submit <n> <flag>` | Check a flag you found                               |
+| `./lab.sh reset <n>`         | Rebuild level `<n>` from scratch                   |
+| `./lab.sh status`            | Show what is running                                 |
+| `./lab.sh down`              | Stop and wipe the whole lab                          |
 
 ---
 
